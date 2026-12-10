@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White map pin on forest green — the Darb Buraqan launcher mark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,14 C41,14 31,24 31,37 C31,54 54,80 54,80 C54,80 77,54 77,37 C77,24 67,14 54,14 Z M54,27 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path
+        android:fillColor="#B08D57"
+        android:pathData="M54,81 L46,96 L62,96 Z" />
+</vector>

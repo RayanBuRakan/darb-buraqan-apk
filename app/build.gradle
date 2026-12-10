@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.darbburaqan.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.darbburaqan.app'
+        // Android 8.0+ — covers virtually all AI Boxes (Carlinkit / Ottocast / M86 ...)
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '1.1'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // debug is what you sideload onto the AI Box — auto-signed, installs directly
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += '/META-INF/{AL2.0,LGPL2.1}'
+        }
+    }
+}
+
+// Zero dependencies on purpose: the whole app is the local web bundle
+// in src/main/assets/www (index.html + assets/*.jpg) shown in a WebView.
+dependencies {
+}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#16402F" />
+<title>تنزيل درب بوراكان للسيارة</title>
+<style>
+  :root{
+    --forest:#16402F; --forest-3:#0C241C; --accent:#B08D57; --sand:#E8DCC6;
+    --bg:#F4EFE5; --card:#FFFFFF; --line:#EAE3D5; --text:#1F2422; --muted:#7A817C;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:24px 16px; background:var(--bg); color:var(--text);
+    font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background-image:radial-gradient(900px 460px at 94% -12%, rgba(22,64,47,.08), transparent 62%);
+  }
+  .card{
+    width:100%; max-width:520px; background:var(--card); border:1px solid var(--line);
+    border-radius:24px; padding:32px 24px; text-align:center;
+    box-shadow:0 20px 45px -30px rgba(22,64,47,.55);
+  }
+  .mark{
+    width:72px;height:72px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;
+    background:linear-gradient(150deg,var(--forest),var(--forest-3));
+  }
+  .mark svg{width:40px;height:40px}
+  h1{margin:0;font-size:26px;font-weight:900;color:var(--forest)}
+  .tag{margin:6px 0 0;color:var(--accent);font-weight:800;font-size:14px}
+  p.desc{margin:14px 0 0;color:var(--muted);font-size:14px;line-height:1.9}
+  a.btn{
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    margin-top:24px;padding:16px 20px;border-radius:16px;text-decoration:none;
+    background:var(--forest);color:#fff;font-size:17px;font-weight:900;
+    transition:background .18s ease;
+  }
+  a.btn:hover{background:#1E5744}
+  a.btn svg{width:20px;height:20px}
+  .meta{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .chip{
+    background:#F2EADA;color:#5A615C;border-radius:999px;
+    padding:5px 12px;font-size:12px;font-weight:700;
+  }
+  .steps{
+    margin-top:24px;text-align:right;background:#FBF8F1;border:1px solid var(--line);
+    border-radius:16px;padding:16px 18px;font-size:13px;line-height:2;color:#5A615C;
+  }
+  .steps b{color:var(--forest)}
+  .steps ol{margin:6px 0 0;padding-right:18px}
+  .foot{margin-top:16px;font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#E8DCC6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/>
+        <circle cx="12" cy="10" r="2.6"/>
+      </svg>
+    </div>
+    <h1>درب بوراكان</h1>
+    <p class="tag">رحلتك بسيارتك · تطبيق جيتور G700 للـ AI Box</p>
+    <p class="desc">
+      نزّل التطبيق وثبّته على جهاز AI Box في السيارة:
+      تخطيط الرحلة والملاحة، محطات الطريق، الوقود والميزانية،
+      الصيانة، الطقس، والصلاة والقبلة.
+    </p>
+
+    <a class="btn" href="darb-buraqan.apk" download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      تنزيل التطبيق (APK)
+    </a>
+
+    <div class="meta">
+      <span class="chip">الحجم 1.2MB</span>
+      <span class="chip">الإصدار 1.1</span>
+      <span class="chip">Android 8 فأعلى</span>
+    </div>
+
+    <div class="steps">
+      <b>طريقة التثبيت على الـ AI Box:</b>
+      <ol>
+        <li>افتح رابط هذه الصفحة من متصفح الـ AI Box واضغط زر التنزيل أعلاه</li>
+        <li>من إعدادات الـ Box فعّل «تثبيت التطبيقات غير المعروفة» للمتصفح أو مدير الملفات</li>
+        <li>افتح الملف المنزّل واضغط «تثبيت» ثم امنح التطبيق إذن الموقع</li>
+        <li>شبّك الـ Box على نقطة اتصال هاتفك (Hotspot) لتعمل الخرائط والطقس</li>
+      </ol>
+    </div>
+
+    <p class="foot">بدون خدمات Google Play — يعمل على جميع أجهزة AI Box الأندرويد</p>
+  </main>
+</body>
+</html>
