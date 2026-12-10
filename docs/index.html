@@ -521,6 +521,11 @@
   #map{width:100%;height:330px;background:#EDE7DB}
   @media(min-width:900px){#map{height:420px}.map-shell{min-height:420px}}
   #mapStatusPill{position:absolute;z-index:500;top:10px;right:10px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px)}
+  .map-fabs{position:absolute;z-index:650;bottom:14px;inset-inline-end:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .map-fab{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.95);border:1px solid var(--line);box-shadow:0 10px 22px -12px rgba(22,64,47,.55);display:grid;place-items:center;color:var(--forest);cursor:pointer}
+  .map-fab svg{width:20px;height:20px}
+  .map-fab.is-on{background:var(--forest);color:#fff}
+  .map-fab.dir{width:auto;border-radius:999px;background:var(--forest);color:#fff;padding:0 18px;font-weight:900;font-size:13px;display:flex;gap:7px;align-items:center}
   .map-fallback{
     position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:12px;padding:24px;text-align:center;
@@ -668,6 +673,11 @@
   .drive-man{display:flex;align-items:center;gap:12px;margin-bottom:11px}
   .drive-man-ic{width:52px;height:52px;flex:0 0 52px;border-radius:50%;display:grid;place-items:center;background:var(--sand);border:1px solid var(--line-strong);color:var(--forest)}
   .drive-man-ic svg{width:26px;height:26px}
+  .car-live{position:relative;width:44px;height:44px;margin:-22px 0 0 -22px}
+  .car-live .ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(22,64,47,.55);animation:ringp 1.7s ease-out infinite}
+  @keyframes ringp{from{transform:scale(.45);opacity:1}to{transform:scale(1.25);opacity:0}}
+  .car-live .body{position:absolute;inset:6px;border-radius:50%;background:var(--forest);border:2.5px solid #fff;box-shadow:0 10px 20px -6px rgba(12,36,28,.65);display:grid;place-items:center;color:#fff}
+  .car-live .body svg{width:19px;height:19px}
   .drive-man-tx{flex:1;min-width:0}
   .drive-man-tx b{display:block;font-size:16px;font-weight:900;color:var(--forest);line-height:1.35}
   .drive-man-tx span{display:block;font-size:11px;color:var(--accent);font-weight:800;margin-top:2px}
@@ -1507,6 +1517,11 @@
             <div id="map"></div>
             <div id="mapFallback" class="map-fallback"></div>
             <span class="pill" id="mapStatusPill"><i data-lucide="wifi-off"></i> وضع احتياطي</span>
+            <div class="map-fabs">
+              <button class="map-fab dir" type="button" data-map-directions><i data-lucide="navigation"></i> اتجاهات</button>
+              <button class="map-fab" type="button" data-recenter aria-label="إعادة التمركز على موقعي"><i data-lucide="crosshair"></i></button>
+              <button class="map-fab" type="button" data-maptype aria-label="تبديل خريطة وقمر صناعي"><i data-lucide="satellite"></i></button>
+            </div>
           </div>
         </div>
 
@@ -3278,6 +3293,12 @@
       Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
     return 2 * R * Math.asin(Math.sqrt(a));
   }
+  function driveBearing(a, b) {
+    const y = Math.sin((b.lng - a.lng) * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180);
+    const x = Math.cos(a.lat * Math.PI / 180) * Math.sin(b.lat * Math.PI / 180) -
+      Math.sin(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.cos((b.lng - a.lng) * Math.PI / 180);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
   function drivePathPoints() {
     let pts = routePathPoints.slice();
     if (pts.length < 2 && state.route.lat != null) {
@@ -3300,13 +3321,13 @@
     const badge = $('#driveSrc');
     if (!badge) return;
     badge.classList.toggle('on', drive.gpsLive);
-    badge.innerHTML = '<i data-lucide="satellite"></i> ' + (drive.gpsLive ? 'GPS حي' : 'محاكاة');
+    badge.innerHTML = '<i data-lucide="satellite"></i> ' + (drive.gpsLive ? 'GPS حي' : 'GPS متوقف');
     icons();
   }
   function setDrivePlayBtn() {
     const b = document.querySelector('[data-drive="play"]');
     if (!b) return;
-    b.innerHTML = '<i data-lucide="' + (drive.playing ? 'pause' : 'play') + '"></i> ' + (drive.playing ? 'إيقاف' : 'تشغيل');
+    b.innerHTML = '<i data-lucide="' + (drive.gpsLive ? 'pause' : 'play') + '"></i> ' + (drive.gpsLive ? 'إيقاف' : 'تشغيل');
     icons();
   }
   /* إبقاء الشاشة مضيئة أثناء القيادة (Wake Lock) — يمنع تعليق التتبع بانطفاء الشاشة */
@@ -3363,27 +3384,93 @@
     const bar = $('#navProgress');
     if (bar) bar.style.width = (p * 100) + '%';
 
-    let si = DRIVE_STEPS.length - 1;
-    for (let i = 0; i < DRIVE_STEPS.length - 1; i++) {
-      if (p >= DRIVE_STEPS[i].f && p < DRIVE_STEPS[i + 1].f) { si = i; break; }
+    /* علامة السيارة المتحركة: بمحاكاة المسار أو بموقع GPS الحقيقي */
+    const simPath = routeGeo.length > 1
+      ? routeGeo.map(function (q) { return { lat: q[0], lng: q[1] }; })
+      : drivePathPoints();
+    const simIdx = simPath.length > 1 ? Math.min(simPath.length - 1, Math.round(p * (simPath.length - 1))) : 0;
+    const carPos = drive.gpsLive
+      ? { lat: state.location.lat, lng: state.location.lng }
+      : simPath[simIdx];
+    if (carPos && (drive.playing || drive.gpsLive)) {
+      if (window.L && lmap) {
+        if (!lCarMarker) {
+          lCarMarker = L.marker([carPos.lat, carPos.lng], {
+            icon: L.divIcon({
+              className: '',
+              html: '<div class="car-live"><span class="ring"></span><span class="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg></span></div>',
+              iconSize: [44, 44]
+            }),
+            zIndexOffset: 1000
+          }).addTo(lmap);
+        }
+        lCarMarker.setLatLng([carPos.lat, carPos.lng]);
+        const bFrom = (drive.gpsLive && drive.bearing != null) ? drive.bearing : (function () {
+          const a = simPath[Math.max(0, simIdx - 1)], b = simPath[Math.min(simPath.length - 1, simIdx + 1)];
+          return (a && b && (a.lat !== b.lat || a.lng !== b.lng)) ? driveBearing(a, b) : null;
+        })();
+        if (bFrom != null) {
+          const elm = lCarMarker.getElement();
+          const bel = elm && elm.querySelector('.car-live .body');
+          if (bel) bel.style.transform = 'rotate(' + bFrom + 'deg)';
+        }
+        if (!lDoneLine) lDoneLine = L.polyline([], { color: '#B08D57', weight: 7, opacity: 0.95, lineCap: 'round' }).addTo(lmap);
+        lDoneLine.setLatLngs(simPath.slice(0, simIdx + 1).map(function (q) { return [q.lat, q.lng]; }));
+        const pt = lmap.latLngToContainerPoint([carPos.lat, carPos.lng]), sz = lmap.getSize();
+        if (pt.x < 90 || pt.x > sz.x - 90 || pt.y < 90 || pt.y > sz.y - 90) lmap.panTo([carPos.lat, carPos.lng], { animate: false });
+      }
+      if (gmap && window.google && google.maps) {
+        if (!gCarMarker) gCarMarker = new google.maps.Marker({ map: gmap, title: 'السيارة' });
+        gCarMarker.setMap(gmap);
+        gCarMarker.setPosition(carPos);
+        if (!gDoneLine) gDoneLine = new google.maps.Polyline({ strokeColor: '#B08D57', strokeWeight: 7, strokeOpacity: 0.95, map: gmap });
+        gDoneLine.setPath(simPath.slice(0, simIdx + 1));
+        const gb = gmap.getBounds();
+        if (!gb || !gb.contains(carPos)) gmap.panTo(carPos);
+      }
+    } else {
+      if (lCarMarker) { try { lCarMarker.remove(); } catch (e) { /* تجاهل */ } lCarMarker = null; }
+      if (lDoneLine) { try { lmap.removeLayer(lDoneLine); } catch (e) { /* تجاهل */ } lDoneLine = null; }
+      if (gCarMarker) { gCarMarker.setMap(null); gCarMarker = null; }
+      if (gDoneLine) { gDoneLine.setMap(null); gDoneLine = null; }
     }
-    const step = DRIVE_STEPS[si];
-    const instrEl = $('#driveInstr');
-    if (instrEl) {
-      const short = (state.route.name || 'الوجهة').split('(')[0].trim();
-      instrEl.textContent = si === 0 ? 'انطلق نحو ' + short : (si === DRIVE_STEPS.length - 1 ? 'وصلت ' + short : step.text);
-    }
-    const distEl = $('#driveInstrDist');
-    if (distEl) {
-      const next = DRIVE_STEPS[Math.min(si + 1, DRIVE_STEPS.length - 1)];
-      distEl.textContent = p >= 1 ? 'اكتملت الرحلة بنجاح' :
-        'التعليمة التالية بعد ' + nf(Math.max(0, Math.round((next.f - p) * totalKm)), 0) + ' كم';
-    }
-    if (si !== drive.stepIdx) {
-      drive.stepIdx = si;
-      const ic = document.querySelector('.drive-man-ic');
-      if (ic) { ic.innerHTML = '<i data-lucide="' + step.icon + '"></i>'; icons(); }
 
+    let instrText = '', instrDistTxt = '', instrIcon = 'navigation', stepKey = '';
+    if (routeSteps.length && totalKm > 0) {
+      const doneM = p * totalKm * 1000;
+      let rIdx = routeSteps.findIndex(function (s) { return s.cumM >= doneM; });
+      if (rIdx === -1) rIdx = routeSteps.length - 1;
+      const rstp = routeSteps[rIdx];
+      instrText = rstp.text || 'تابع على الطريق';
+      const remainM = Math.max(0, rstp.cumM - doneM);
+      instrDistTxt = p >= 1 ? 'اكتملت الرحلة بنجاح'
+        : 'بعد ' + (remainM < 1000 ? Math.round(remainM) + ' م' : nf(remainM / 1000, 1) + ' كم');
+      instrIcon = /يسار/.test(instrText) ? 'corner-up-left'
+        : /يمين/.test(instrText) ? 'corner-up-right'
+        : /وصلت/.test(instrText) ? 'map-pin-check' : 'navigation';
+      stepKey = 'r' + rIdx;
+    } else {
+      let si = DRIVE_STEPS.length - 1;
+      for (let i = 0; i < DRIVE_STEPS.length - 1; i++) {
+        if (p >= DRIVE_STEPS[i].f && p < DRIVE_STEPS[i + 1].f) { si = i; break; }
+      }
+      const step = DRIVE_STEPS[si];
+      const short = (state.route.name || 'الوجهة').split('(')[0].trim();
+      instrText = si === 0 ? 'انطلق نحو ' + short : (si === DRIVE_STEPS.length - 1 ? 'وصلت ' + short : step.text);
+      const next = DRIVE_STEPS[Math.min(si + 1, DRIVE_STEPS.length - 1)];
+      instrDistTxt = p >= 1 ? 'اكتملت الرحلة بنجاح' :
+        'التعليمة التالية بعد ' + nf(Math.max(0, Math.round((next.f - p) * totalKm)), 0) + ' كم';
+      instrIcon = step.icon;
+      stepKey = 'g' + si;
+    }
+    const instrEl = $('#driveInstr');
+    if (instrEl) instrEl.textContent = instrText;
+    const distEl = $('#driveInstrDist');
+    if (distEl) distEl.textContent = instrDistTxt;
+    if (stepKey !== drive.stepIdx) {
+      drive.stepIdx = stepKey;
+      const ic = document.querySelector('.drive-man-ic');
+      if (ic) { ic.innerHTML = '<i data-lucide="' + instrIcon + '"></i>'; icons(); }
     }
     const DSTOPS = [
       { f: 0.30, icon: 'fuel',   name: 'محطة وقود على المسار', sub: 'عبّر قبل أي ازدحام' },
@@ -3409,26 +3496,18 @@
       }
     }
   }
-  function driveLoop(ts) {
-    if (!drive.playing || drive.gpsLive) return;
-    if (!drive.lastTs) drive.lastTs = ts;
-    const dt = (ts - drive.lastTs) / 1000; drive.lastTs = ts;
-    drive.p += dt / 55; /* محاكاة: المسار الكامل في نحو دقيقة للتجربة */
-    if (drive.p >= 1) {
-      drive.p = 1; drive.playing = false; setDrivePlayBtn();
-      toast('اكتملت محاكاة الرحلة إلى ' + (state.route.name || 'الوجهة'));
-    }
-    updateDriveUI();
-    if (drive.playing) drive.raf = requestAnimationFrame(driveLoop);
-  }
+  /* التشغيل = تتبع GPS حقيقي فقط: العلامة لا تتحرك إلا بحركة السيارة الفعلية */
   function toggleDriveSim() {
-    if (drive.gpsLive) { toast('GPS الحي يعمل — المحاكاة متوقفة'); return; }
+    if (drive.gpsLive || drive.watchId != null) {
+      drive.playing = false;
+      toggleDriveGps();
+      setDrivePlayBtn();
+      return;
+    }
     if (drive.p >= 1) drive.p = 0;
-    drive.playing = !drive.playing; drive.lastTs = 0;
-    setDrivePlayBtn();
-    if (drive.playing) { drive.raf = requestAnimationFrame(driveLoop); maybeAcquireWake(); }
-    else if (drive.raf) cancelAnimationFrame(drive.raf);
-    updateDriveUI();
+    toggleDriveGps();
+    maybeAcquireWake();
+    toast('تتبع GPS السيارة يعمل — ستتحرك العلامة مع حركتك الفعلية فقط');
   }
   function toggleDriveGps() {
     const btn = document.querySelector('[data-drive="gps"]');
@@ -3437,7 +3516,7 @@
       drive.watchId = null; drive.gpsLive = false; drive.lastFix = null;
       if (btn) btn.classList.remove('is-on');
       setDriveSrc(); updateDriveUI();
-      toast('تم إيقاف GPS الحي — العودة للمحاكاة');
+      toast('تم إيقاف تتبع GPS السيارة');
       return;
     }
     if (!navigator.geolocation) { toast('جهازك لا يدعم GPS — استخدم المحاكاة أو أدخل الإحداثيات', 'err'); return; }
@@ -3451,6 +3530,9 @@
         if (isFinite(derived) && derived < 300) spd = drive.speed ? (drive.speed * 0.6 + derived * 0.4) : derived;
       }
       drive.speed = spd || 0;
+      if (drive.lastFix && driveHaversineKm(drive.lastFix.lat, drive.lastFix.lng, c.latitude, c.longitude) > 0.01) {
+        drive.bearing = driveBearing(drive.lastFix, { lat: c.latitude, lng: c.longitude });
+      }
       drive.lastFix = { lat: c.latitude, lng: c.longitude, t: now };
       drive.gpsLive = true;
       drive.p = driveNearestP(c.latitude, c.longitude);
@@ -3459,15 +3541,32 @@
       state.location.updatedAt = now; state.location.source = 'gps-live';
       state.location.label = nearestCityName(c.latitude, c.longitude);
       if (btn) btn.classList.add('is-on');
+      drive.playing = true;
       setDriveSrc();
+      setDrivePlayBtn();
       maybeAcquireWake();
       updateDriveUI();
+      /* إعادة توجيه تلقائية عند الانحراف عن المسار بأكثر من 350 متراً */
+      try {
+        const rpts = drivePathPoints();
+        if (rpts.length > 1 && state.route.lat != null && (!drive._lastReroute || now - drive._lastReroute > 60000)) {
+          let md = Infinity;
+          rpts.forEach(function (q) { md = Math.min(md, driveHaversineKm(c.latitude, c.longitude, q.lat, q.lng)); });
+          if (md > 0.35) {
+            drive._lastReroute = now;
+            toast('انحرفت عن المسار — جارٍ إعادة التوجيه');
+            requestRoute({ name: state.route.name, lat: state.route.lat, lng: state.route.lng, destId: state.route.destId }, true);
+          }
+        }
+      } catch (e) { /* تجاهل */ }
       if (!drive._lastPersist || now - drive._lastPersist > 8000) { drive._lastPersist = now; persist(); }
     }, function () {
       drive.gpsLive = false;
+      drive.playing = false;
       if (btn) btn.classList.remove('is-on');
       setDriveSrc();
-      toast('تعذر GPS الحي — تأكد من إذن الموقع. يمكنك استخدام المحاكاة', 'err');
+      setDrivePlayBtn();
+      toast('تعذر GPS السيارة — تأكد من إذن الموقع وتشغيل GPS', 'err');
     }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     setDriveSrc();
   }
@@ -4744,6 +4843,7 @@
   let directionsService = null;
   let directionsRenderer = null;
   let gRouteLine = null;
+  let gTrafficLayer = null;
   let gOriginMarker = null;
   let gDestMarker = null;
   let placesService = null;
@@ -4752,18 +4852,25 @@
   let mapLoading = false;
   let mapLoadError = '';
   let routePathPoints = [];
+  let routeSteps = [];
   let serviceMarkers = [];
   let serviceInfoWindow = null;
   let serviceFilterId = null;
   let serviceListData = [];
 
   let lmap = null;
+  let lBaseLayer = null;
+  let gSat = false;
   let lmapReady = false;
   let lmapLoading = false;
   let lOriginMarker = null;
   let lAccuracyCircle = null;
   let lDestMarker = null;
   let lRouteLine = null;
+  let lCarMarker = null;
+  let lDoneLine = null;
+  let gCarMarker = null;
+  let gDoneLine = null;
   let lServiceLayer = null;
   let lServiceMarkers = [];
   let routeGeo = [];
@@ -4905,14 +5012,10 @@
         : null;
       if (rb && rb.isValid()) lmap.fitBounds(rb, { padding: [34, 34], maxZoom: 10 });
       else lmap.setView([state.location.lat, state.location.lng], 8);
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 16,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, HERE'
-      }).addTo(lmap);
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 16,
-        pane: 'overlayPane',
-        opacity: 0.95
+      /* خريطة شوارع واقعية بأسلوب Google كاحتياط مجاني عند غياب مفتاح جوجل */
+      lBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Esri, HERE, Garmin, OpenStreetMap contributors'
       }).addTo(lmap);
       lServiceLayer = L.layerGroup().addTo(lmap);
       setTimeout(function () {
@@ -4999,7 +5102,7 @@
       gmap = new google.maps.Map(el, {
         center: { lat: state.location.lat, lng: state.location.lng },
         zoom: 7,
-        styles: DARK_MAP_STYLE,
+        mapTypeId: 'roadmap',
         mapTypeControl: false,
         streetViewControl: false,
         fullscreenControl: false,
@@ -5007,6 +5110,10 @@
         gestureHandling: 'greedy',
         backgroundColor: '#121417'
       });
+      try {
+        gTrafficLayer = new google.maps.TrafficLayer();
+        gTrafficLayer.setMap(gmap);
+      } catch (e) { /* طبقة الزحمة غير متاحة */ }
       directionsService = new google.maps.DirectionsService();
       directionsRenderer = new google.maps.DirectionsRenderer({
         map: gmap,
@@ -5088,6 +5195,25 @@
     applyEstimateRoute(dest, silent);
   }
 
+  function googleManeuverAr(maneuver, road) {
+    const r = road ? ' إلى ' + road : '';
+    switch (manoeuvreFix(maneuver)) {
+      case 'TURN_LEFT': return 'اتجه يساراً' + r;
+      case 'TURN_RIGHT': return 'اتجه يميناً' + r;
+      case 'TURN_SLIGHT_LEFT': return 'انحرف يساراً قليلاً' + r;
+      case 'TURN_SLIGHT_RIGHT': return 'انحرف يميناً قليلاً' + r;
+      case 'TURN_SHARP_LEFT': return 'انعطف يساراً حاداً' + r;
+      case 'TURN_SHARP_RIGHT': return 'انعطف يميناً حاداً' + r;
+      case 'UTURN_LEFT': case 'UTURN_RIGHT': return 'استدر للخلف' + r;
+      case 'MERGE': return 'ادمج مع الطريق' + r;
+      case 'ROUNDABOUT_LEFT': case 'ROUNDABOUT_RIGHT': return 'عند الدوار اخرج' + r;
+      case 'DEPART': return 'انطلق' + r;
+      case 'ARRIVE': return 'وصلت الوجهة';
+      default: return 'تابع على الطريق' + r;
+    }
+  }
+  function manoeuvreFix(m) { return String(m || '').toUpperCase(); }
+
   function decodePolyline(str) {
     const pts = [];
     let idx = 0, lat = 0, lng = 0;
@@ -5109,7 +5235,7 @@
     const fallback = function () {
       applyEstimateRoute(dest, silent, 'تعذر حساب المسار عبر جوجل — استخدمنا تقديراً ذكياً');
     };
-    const finishOk = function (distM, durSec, polyPts) {
+    const finishOk = function (distM, durSec, polyPts, stepsArr) {
       state.route = {
         name: dest.name || ($('#destSearch') && $('#destSearch').value) || 'وجهة مخصصة',
         lat: target.lat,
@@ -5122,6 +5248,7 @@
       state.fuel.distanceKm = state.route.distanceKm;
       persist();
       routePathPoints = polyPts;
+      routeSteps = stepsArr && stepsArr.length ? stepsArr : [];
       routeGeo = [];
       if (gmap && window.google && google.maps) {
         if (directionsRenderer) { try { directionsRenderer.setMap(null); } catch (e) { /* تجاهل */ } }
@@ -5166,7 +5293,13 @@
             dist += leg.distance ? leg.distance.value : 0;
             dur += leg.duration ? leg.duration.value : 0;
           });
-          finishOk(dist, dur, (route.overview_path || []).map(function (p) { return { lat: p.lat(), lng: p.lng() }; }));
+          const lSteps = [];
+          let lcum = 0;
+          ((route.legs && route.legs[0] && route.legs[0].steps) || []).forEach(function (st) {
+            lcum += (st.distance && st.distance.value) || 0;
+            if (st.instructions) lSteps.push({ cumM: lcum, text: st.instructions });
+          });
+          finishOk(dist, dur, (route.overview_path || []).map(function (p) { return { lat: p.lat(), lng: p.lng() }; }), lSteps);
         } else {
           fallback();
         }
@@ -5189,7 +5322,7 @@
         headers: {
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': key,
-          'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'
+          'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction'
         },
         body: JSON.stringify(body)
       }).then(function (r) {
@@ -5198,7 +5331,15 @@
         const rt = out.j && out.j.routes && out.j.routes[0];
         if (out.ok && rt && rt.polyline && rt.polyline.encodedPolyline) {
           const durSec = parseInt(String(rt.duration || '0').replace('s', ''), 10) || 0;
-          finishOk(Number(rt.distanceMeters) || 0, durSec, decodePolyline(rt.polyline.encodedPolyline));
+          const gSteps = [];
+          let gcum = 0;
+          ((rt.legs && rt.legs[0] && rt.legs[0].steps) || []).forEach(function (st) {
+            gcum += Number(st.distanceMeters) || 0;
+            const ni = st.navigationInstruction || {};
+            const txt = ni.instructions || googleManeuverAr(ni.maneuver, st.roadName);
+            if (txt) gSteps.push({ cumM: gcum, text: txt });
+          });
+          finishOk(Number(rt.distanceMeters) || 0, durSec, decodePolyline(rt.polyline.encodedPolyline), gSteps);
         } else if (!retried) {
           /* انحراف ساعة الجهاز قد يجعل departureTime ماضياً عند خادم جوجل — أعد بعد 30 دقيقة */
           attemptRoutes(30 * 60000, true);
@@ -5212,13 +5353,28 @@
     attemptRoutes(10 * 60000, false);
   }
 
+  function osrmStepText(man, name) {
+    const type = (man && man.type) || '';
+    const mod = (man && man.modifier) || '';
+    const road = name ? ' إلى ' + name : '';
+    if (type === 'depart') return 'انطلق' + road;
+    if (type === 'arrive') return 'وصلت الوجهة';
+    if (type === 'merge') return 'ادمج مع الطريق' + road;
+    if (type === 'roundabout' || type === 'rotary') return 'عند الدوار اخرج' + road;
+    if (mod.indexOf('uturn') > -1) return 'استدر للخلف' + road;
+    if (mod.indexOf('left') > -1) return (mod.indexOf('slight') > -1 ? 'انحرف يساراً قليلاً' : mod.indexOf('sharp') > -1 ? 'انعطف يساراً حاداً' : 'اتجه يساراً') + road;
+    if (mod.indexOf('right') > -1) return (mod.indexOf('slight') > -1 ? 'انحرف يميناً قليلاً' : mod.indexOf('sharp') > -1 ? 'انعطف يميناً حاداً' : 'اتجه يميناً') + road;
+    if (type === 'new name' || type === 'continue') return 'تابع على' + (name ? ' ' + name : ' الطريق');
+    return 'تابع على الطريق' + road;
+  }
+
   function requestOsrmRoute(dest, silent) {
     const seq = ++routeReqSeq;
     const o = state.location;
     const t = { lat: Number(dest.lat), lng: Number(dest.lng) };
     const url = 'https://router.project-osrm.org/route/v1/driving/' +
       o.lng + ',' + o.lat + ';' + t.lng + ',' + t.lat +
-      '?overview=full&geometries=geojson&alternatives=false&steps=false';
+      '?overview=full&geometries=geojson&alternatives=false&steps=true';
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 14000);
     fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
@@ -5244,6 +5400,12 @@
         state.fuel.distanceKm = state.route.distanceKm;
         routeGeo = ((rt.geometry && rt.geometry.coordinates) || []).map(function (c) { return [c[1], c[0]]; });
         routePathPoints = routeGeo.map(function (p) { return { lat: p[0], lng: p[1] }; });
+        routeSteps = [];
+        let ocum = 0;
+        (((rt.legs || [])[0] || {}).steps || []).forEach(function (st) {
+          ocum += Number(st.distance) || 0;
+          routeSteps.push({ cumM: ocum, text: osrmStepText(st.maneuver, st.name) });
+        });
         clearServiceMarkers();
         clearLeafletServices();
         serviceFilterId = null;
@@ -5286,6 +5448,7 @@
     persist();
     routePathPoints = [];
     routeGeo = [];
+    routeSteps = [];
     finishRouteUpdate();
     if (note) toast(note, 'err');
     else if (!silent) toast('وضع احتياطي: مسافة تقديرية ' + nf(km) + ' كم — انتظر تحميل الخريطة لدقة أعلى');
@@ -7801,6 +7964,15 @@
     if (e.target.closest('[data-open-more]')) { openMoreSheet(); return; }
     if (e.target.closest('[data-close-sheet]')) { closeSheet(); return; }
     if (e.target.closest('[data-open-notifications]')) { openNotifications(); return; }
+    if (e.target.closest('[data-map-directions]')) {
+      const d0 = destById(state.route.destId);
+      if ((!routePathPoints.length || state.route.source === 'estimate') && d0) {
+        requestRoute({ name: d0.name, lat: d0.lat, lng: d0.lng, destId: d0.id }, true);
+      }
+      startNavigation();
+      toast('الاتجاهات تعمل داخل التطبيق — شغّل القيادة من الأسفل');
+      return;
+    }
     if (e.target.closest('[data-start-nav]')) { startNavigation(); return; }
     if (e.target.closest('[data-end-nav]')) { endNavigation(); return; }
     const drv = e.target.closest('[data-drive]');
@@ -7928,6 +8100,37 @@
     if (e.target.closest('[data-tb-budget-save]')) { savePlanBudget(); return; }
     const tbModeBtn = e.target.closest('[data-tb-mode]');
     if (tbModeBtn) { setPlanMode(tbModeBtn.dataset.tbMode); return; }
+    if (e.target.closest('[data-recenter]')) {
+      const ll = { lat: state.location.lat, lng: state.location.lng };
+      if (gmap && mapReady && window.google && google.maps) {
+        gmap.setCenter(ll);
+        gmap.setZoom(15);
+      } else if (lmap) {
+        lmap.flyTo([ll.lat, ll.lng], 14);
+      }
+      return;
+    }
+    const mtBtn = e.target.closest('[data-maptype]');
+    if (mtBtn) {
+      gSat = !gSat;
+      if (gmap && mapReady && window.google && google.maps) {
+        gmap.setMapTypeId(gSat ? 'satellite' : 'roadmap');
+        mtBtn.classList.toggle('is-on', gSat);
+      } else if (lmap && lBaseLayer && window.L) {
+        lmap.removeLayer(lBaseLayer);
+        lBaseLayer = L.tileLayer(gSat
+          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+          : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: gSat ? 'Esri, Maxar, Earthstar Geographics' : 'Esri, HERE, Garmin, OpenStreetMap contributors'
+        }).addTo(lmap);
+        lBaseLayer.bringToBack();
+        mtBtn.classList.toggle('is-on', gSat);
+      } else {
+        gSat = !gSat;
+      }
+      return;
+    }
     const sugRefresh = e.target.closest('[data-sug-refresh]');
     if (sugRefresh) {
       sugRefresh.classList.add('spin');
