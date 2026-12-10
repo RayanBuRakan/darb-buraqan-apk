@@ -1565,7 +1565,7 @@
             <div class="nh-actions">
               <button class="btn primary" type="button" data-drive="play"><i data-lucide="play"></i> تشغيل</button>
               <button class="btn ghost icon-only" type="button" data-drive="gps" aria-label="GPS حي"><i data-lucide="satellite"></i></button>
-              <button class="btn ghost icon-only" type="button" data-drive="voice" aria-label="نطق التعليمة"><i data-lucide="volume-2"></i></button>
+              <button class="btn ghost icon-only" type="button" data-drive="wake" aria-label="إبقاء الشاشة مضيئة أثناء القيادة"><i data-lucide="lock-open"></i></button>
               <button class="btn ghost icon-only" type="button" data-open-gmaps aria-label="فتح في خرائط جوجل"><i data-lucide="external-link"></i></button>
               <button class="btn ghost icon-only" type="button" data-end-nav aria-label="إنهاء الملاحة"><i data-lucide="square"></i></button>
             </div>
@@ -3296,16 +3296,6 @@
     });
     return bestI / (pts.length - 1);
   }
-  function driveSpeak(txt) {
-    try {
-      if ('speechSynthesis' in window) {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(txt);
-        u.lang = 'ar-SA'; u.rate = 0.95;
-        speechSynthesis.speak(u);
-      }
-    } catch (e) { /* تجاهل */ }
-  }
   function setDriveSrc() {
     const badge = $('#driveSrc');
     if (!badge) return;
@@ -3319,6 +3309,37 @@
     b.innerHTML = '<i data-lucide="' + (drive.playing ? 'pause' : 'play') + '"></i> ' + (drive.playing ? 'إيقاف' : 'تشغيل');
     icons();
   }
+  /* إبقاء الشاشة مضيئة أثناء القيادة (Wake Lock) — يمنع تعليق التتبع بانطفاء الشاشة */
+  let driveWakeLock = null;
+  let driveWakeWanted = true;
+  function setWakeBtn() {
+    const b = document.querySelector('[data-drive="wake"]');
+    if (b) b.classList.toggle('is-on', !!driveWakeLock);
+  }
+  async function acquireWake() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      driveWakeLock = await navigator.wakeLock.request('screen');
+      driveWakeLock.addEventListener('release', function () { driveWakeLock = null; setWakeBtn(); });
+    } catch (e) { driveWakeLock = null; }
+    setWakeBtn();
+  }
+  function maybeAcquireWake() { if (driveWakeWanted && !driveWakeLock) acquireWake(); }
+  async function releaseWake() {
+    if (driveWakeLock) { try { await driveWakeLock.release(); } catch (e) { /* تجاهل */ } }
+    driveWakeLock = null;
+    setWakeBtn();
+  }
+  function toggleDriveWake() {
+    driveWakeWanted = !driveWakeWanted;
+    if (driveWakeWanted) { acquireWake(); toast('إبقاء الشاشة مضيئة مفعّل أثناء القيادة'); }
+    else { releaseWake(); toast('أُوقف إبقاء الشاشة مضيئة'); }
+    setWakeBtn();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') maybeAcquireWake();
+  });
+
   function updateDriveUI() {
     const dest = $('#navDest');
     if (dest) dest.textContent = state.route.name || 'لم تحدد وجهة';
@@ -3362,7 +3383,7 @@
       drive.stepIdx = si;
       const ic = document.querySelector('.drive-man-ic');
       if (ic) { ic.innerHTML = '<i data-lucide="' + step.icon + '"></i>'; icons(); }
-      if (drive.playing || drive.gpsLive) driveSpeak(instrEl ? instrEl.textContent : step.text);
+
     }
     const DSTOPS = [
       { f: 0.30, icon: 'fuel',   name: 'محطة وقود على المسار', sub: 'عبّر قبل أي ازدحام' },
@@ -3405,7 +3426,7 @@
     if (drive.p >= 1) drive.p = 0;
     drive.playing = !drive.playing; drive.lastTs = 0;
     setDrivePlayBtn();
-    if (drive.playing) { drive.raf = requestAnimationFrame(driveLoop); driveSpeak($('#driveInstr') ? $('#driveInstr').textContent : ''); }
+    if (drive.playing) { drive.raf = requestAnimationFrame(driveLoop); maybeAcquireWake(); }
     else if (drive.raf) cancelAnimationFrame(drive.raf);
     updateDriveUI();
   }
@@ -3439,6 +3460,7 @@
       state.location.label = nearestCityName(c.latitude, c.longitude);
       if (btn) btn.classList.add('is-on');
       setDriveSrc();
+      maybeAcquireWake();
       updateDriveUI();
       if (!drive._lastPersist || now - drive._lastPersist > 8000) { drive._lastPersist = now; persist(); }
     }, function () {
@@ -3453,6 +3475,7 @@
     drive.p = 0; drive.speed = 0; drive.stepIdx = -1; drive.lastFix = null;
   }
   function stopDriveAll() {
+    releaseWake();
     drive.playing = false;
     if (drive.raf) cancelAnimationFrame(drive.raf);
     if (drive.watchId != null && navigator.geolocation) {
@@ -7784,7 +7807,7 @@
     if (drv) {
       if (drv.dataset.drive === 'play') toggleDriveSim();
       else if (drv.dataset.drive === 'gps') toggleDriveGps();
-      else if (drv.dataset.drive === 'voice') driveSpeak($('#driveInstr') ? $('#driveInstr').textContent : '');
+      else if (drv.dataset.drive === 'wake') toggleDriveWake();
       return;
     }
     if (e.target.closest('[data-save-maint]')) { saveMaintenance(); return; }
